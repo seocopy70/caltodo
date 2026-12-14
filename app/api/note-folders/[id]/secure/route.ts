@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { turso } from '../../../../../lib/turso';
 import { verifyRequestUser } from '../../../../../lib/auth-server';
 import { hashCodeServer } from '../../../../../lib/serverHash';
+import { deleteFolderCredentials, loadSecureNotes } from '../../../../../lib/secureBiometric';
 
 const MAX_ATTEMPTS = 5;
 
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     sql: 'UPDATE note_folders SET is_secure = 1, lock_type = ?, lock_hash = ?, failed_attempts = 0, is_locked = 0, reset_code_hash = NULL, reset_code_expires_at = NULL WHERE id = ?',
     args: [lockType, hashCodeServer(code), params.id],
   });
+  await deleteFolderCredentials(params.id).catch(() => {});
   return NextResponse.json({ ok: true });
 }
 
@@ -49,21 +51,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   if (match) {
     await turso.execute({ sql: 'UPDATE note_folders SET failed_attempts = 0 WHERE id = ?', args: [params.id] });
-    const notesResult = await turso.execute({
-      sql: 'SELECT * FROM notes WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
-      args: [uid, params.id],
-    });
-    const notes = notesResult.rows.map((row: any) => ({
-      id: row.id,
-      title: row.title,
-      content: row.content,
-      createdAt: new Date(Number(row.created_at)).toISOString(),
-      updatedAt: new Date(Number(row.updated_at)).toISOString(),
-      deletedAt: row.deleted_at == null ? null : new Date(Number(row.deleted_at)).toISOString(),
-      showToday: Number(row.show_today || 0) === 1,
-      folderId: row.folder_id || null,
-      format: row.format || 'plain',
-    }));
+    const notes = await loadSecureNotes(uid, params.id);
     return NextResponse.json({ ok: true, notes });
   }
 
@@ -93,5 +81,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     sql: 'UPDATE note_folders SET is_secure = 0, lock_type = NULL, lock_hash = NULL, failed_attempts = 0, is_locked = 0, reset_code_hash = NULL, reset_code_expires_at = NULL WHERE id = ?',
     args: [params.id],
   });
+  await deleteFolderCredentials(params.id).catch(() => {}); // 해제하면 등록된 지문도 모두 삭제
   return NextResponse.json({ ok: true });
 }

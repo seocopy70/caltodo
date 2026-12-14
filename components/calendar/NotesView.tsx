@@ -197,7 +197,7 @@ function SecureSearchContent({ content, format, query, noteId, activeMatchIndex,
 }
 
 
-export default function NotesView({ notes, folders = [], user, onNotify, onRefresh, onNewNote, onEditNote, onPatchNote, onSwipeHint, secureSearchQuery = '', onSecureSearchModeChange }: any) {
+export default function NotesView({ notes, folders = [], user, onNotify, onRefresh, onNewNote, onEditNote, onPatchNote, onSwipeHint, secureSearchQuery = '', onSecureSearchModeChange, secureSearchRequest = null, onSecureSearchRequestHandled, onSecureUnlockCancel }: any) {
   const [showTrash, setShowTrash] = useState(false);
   // 삭제된 메모는 매번 앱을 열 때마다 같이 안 불러오고, 보관함을 실제로 펼쳤을 때만 따로 불러옴
   // (평소엔 안 쓰는 데이터라 매번 가져오면 그만큼 느려짐)
@@ -246,6 +246,19 @@ export default function NotesView({ notes, folders = [], user, onNotify, onRefre
   const [secureMatchIndexes, setSecureMatchIndexes] = useState<Record<string, number>>({});
   const [secureFocusedMatch, setSecureFocusedMatch] = useState<{ noteId: string; index: number } | null>(null);
   const secureMatchRefs = useRef<Record<string, HTMLElement | null>>({});
+  // 전체검색창의 "보안메모에서 검색" 바로가기: 보안폴더로 이동해 잠금해제 창(PIN/지문)을 연다.
+  // 잠금해제에 성공하면 page.tsx가 보관해둔 검색어가 보안검색 창에 채워진다.
+  const handledSecureRequestRef = useRef<any>(null);
+  useEffect(() => {
+    if (!secureSearchRequest || handledSecureRequestRef.current === secureSearchRequest) return;
+    const target = folders.find((f: any) => f.isSecure);
+    handledSecureRequestRef.current = secureSearchRequest;
+    onSecureSearchRequestHandled?.();
+    if (!target) { onSecureUnlockCancel?.(); return; }
+    setActiveFolderId(target.id);
+    if (unlockedSecureId !== target.id) setSecureModal({ folder: target, mode: 'unlock' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secureSearchRequest]);
   const [expandedCardIds, setExpandedCardIds] = useState<Set<string>>(new Set());
   const toggleCardExpanded = (id: string) => setExpandedCardIds((prev) => {
     const next = new Set(prev);
@@ -653,7 +666,7 @@ export default function NotesView({ notes, folders = [], user, onNotify, onRefre
 
     {viewingNote && <NoteViewModal note={viewingNote} editable onClose={() => setViewingNote(null)} onEdit={(n: any, focus?: 'title' | 'content', lineIndex?: number, charOffset?: number) => { setViewingNote(null); onEditNote?.(n, focus, lineIndex, charOffset); }} onToggleLine={toggleLine} />}
     {viewingDeletedNote && <NoteViewModal note={viewingDeletedNote} editable={false} onClose={() => setViewingDeletedNote(null)} />}
-    {secureModal && <SecureFolderModal folder={secureModal.folder} mode={secureModal.mode} onClose={() => setSecureModal(null)} onSuccess={onSecureSuccess} onNotify={notify} />}
+    {secureModal && <SecureFolderModal folder={secureModal.folder} mode={secureModal.mode} onClose={() => { if (secureModal?.mode === 'unlock') onSecureUnlockCancel?.(); setSecureModal(null); }} onSuccess={onSecureSuccess} onNotify={notify} />}
     {folderModal && <FolderModal folder={folderModal.mode === 'rename' ? folderModal.folder : null} onSave={saveFolderModal} onClose={() => setFolderModal(null)} />}
     {noteFolderPickerFor && noteFolderPickerAnchor && (
       <>

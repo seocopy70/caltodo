@@ -1,17 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import { X, Lock, ShieldCheck, Mail, AlertTriangle } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { X, Lock, ShieldCheck, Mail, AlertTriangle, Fingerprint } from 'lucide-react';
 import { api } from '../../lib/api-client';
 import { useModalBackClose } from '../../lib/useModalBackClose';
 import { PinInput, PatternInput } from './NoteLockPad';
+import { isBiometricAvailable, getStoredCredentialId, registerBiometric, unlockWithBiometric, removeBiometric, isUserCancel } from '../../lib/biometric';
 
 type Mode = 'setup' | 'unlock' | 'disable';
 
 export default function SecureFolderModal({ folder, mode, onClose, onSuccess, onNotify }: any) {
   useModalBackClose(onClose);
   const notify = onNotify || (() => {});
-  const [step, setStep] = useState<'main' | 'forgot-sent' | 'forgot-confirm'>('main');
+  const [step, setStep] = useState<'main' | 'forgot-sent' | 'forgot-confirm' | 'bio-offer'>('main');
   // 신규 설정/재설정은 PIN만 지원(패턴 옵션 삭제). 단, 기존에 패턴으로 이미 지정된 폴더는
   // 해제/잠금해제 시 folder.lockType을 그대로 참조해 계속 동작하도록 유지(기존 데이터 보존).
   const lockType: 'pin' = 'pin';
@@ -21,6 +22,65 @@ export default function SecureFolderModal({ folder, mode, onClose, onSuccess, on
   const [sentTo, setSentTo] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // ── 지문 잠금해제 (폰에서만) ──
+  const [bioSupported, setBioSupported] = useState(false); // 이 기기가 지문 사용 가능한지
+  const [bioEnabled, setBioEnabled] = useState(false);      // 이 기기에 이미 지문이 등록됐는지
+  const verifiedPinRef = useRef('');
+  const pendingNotesRef = useRef<any[]>([]);
+  const autoTriedRef = useRef(false);
+
+  useEffect(() => {
+    if (!folder || folder.lockType === 'pattern') return;
+    let alive = true;
+    isBiometricAvailable().then((ok) => {
+      if (!alive) return;
+      setBioSupported(ok);
+      setBioEnabled(ok && !!getStoredCredentialId(folder.id));
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder?.id, folder?.lockType]);
+
+  const handleBiometric = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res: any = await unlockWithBiometric(folder.id);
+      if (res.ok) { onSuccess?.(res.notes || []); return; }
+      if (res.locked) { setLocked(true); setError('폴더가 잠겨 있어요. 이메일로 복구해주세요.'); }
+      else { if (res.noCredential) setBioEnabled(false); setError(res.error || '지문 확인에 실패했어요. PIN으로 해제해주세요.'); }
+    } catch (err: any) {
+      if (!isUserCancel(err)) setError(err.message || '지문 확인에 실패했어요. PIN으로 해제해주세요.');
+    }
+    setBusy(false);
+  };
+
+  // 잠금해제 창이 열리면 지문 창을 바로 띄운다(취소하면 PIN 입력으로).
+  useEffect(() => {
+    if (mode !== 'unlock' || !bioEnabled || locked || autoTriedRef.current) return;
+    autoTriedRef.current = true;
+    handleBiometric();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, bioEnabled, locked]);
+
+  const enableBiometric = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await registerBiometric(folder.id, verifiedPinRef.current);
+      notify('이 폰에서 지문으로 해제할 수 있어요.');
+    } catch (err: any) {
+      if (!isUserCancel(err)) notify(`지문 등록 실패: ${err.message || err}`, 'error');
+    }
+    onSuccess?.(pendingNotesRef.current);
+  };
+
+  const turnOffBiometric = async () => {
+    await removeBiometric(folder.id);
+    setBioEnabled(false);
+    notify('이 폰의 지문 해제를 껐어요.');
+  };
 
   const title = mode === 'setup' ? '보안폴더 만들기' : mode === 'disable' ? '보안폴더 해제' : '보안폴더';
 
@@ -38,7 +98,18 @@ export default function SecureFolderModal({ folder, mode, onClose, onSuccess, on
     setError('');
     api.noteFolders.verifySecure(folder.id, code)
       .then((res: any) => {
-        if (res.ok) { onSuccess?.(res.notes || []); return; }
+        if (res.ok) {
+          // 폰이고 아직 이 기기에 지문이 없으면, 이번 PIN으로 바로 지문 등록을 제안한다.
+          if (bioSupported && !bioEnabled && folder.lockType !== 'pattern') {
+            verifiedPinRef.current = code;
+            pendingNotesRef.current = res.notes || [];
+            setStep('bio-offer');
+            setBusy(false);
+            return;
+          }
+          onSuccess?.(res.notes || []);
+          return;
+        }
         if (res.locked) { setLocked(true); setError('5회 이상 틀려서 잠겼어요. 이메일로 복구해주세요.'); }
         else { setRemaining(res.remaining); setError(`맞지 않아요. ${res.remaining}번 더 틀리면 잠겨요.`); }
         setBusy(false);
@@ -90,7 +161,22 @@ export default function SecureFolderModal({ folder, mode, onClose, onSuccess, on
             <>
               <p className="text-sm text-slate-500">{folder.lockType === 'pattern' ? '패턴을 그려서 잠금을 해제하세요.' : 'PIN 번호를 입력해서 잠금을 해제하세요.'}</p>
               {folder.lockType === 'pattern' ? <PatternInput onSubmit={handleVerify} submitLabel="해제" /> : <PinInput onSubmit={handleVerify} submitLabel="해제" autoSubmit />}
+              {bioEnabled && folder.lockType !== 'pattern' && (
+                <div className="space-y-1">
+                  <button type="button" disabled={busy} onClick={handleBiometric} className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400 rounded-xl font-bold text-sm disabled:opacity-50"><Fingerprint className="w-4 h-4" /> 지문으로 해제</button>
+                  <button type="button" onClick={turnOffBiometric} className="w-full text-[11px] text-slate-400 hover:text-slate-600">이 폰의 지문 해제 끄기</button>
+                </div>
+              )}
             </>
+          )}
+
+          {step === 'bio-offer' && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm"><Fingerprint className="w-5 h-5" /> 다음부터 지문으로 열까요?</div>
+              <p className="text-sm text-slate-500">이 폰에서는 PIN 대신 지문(또는 폰 화면잠금)으로 보안폴더를 열 수 있어요. 지문 정보는 폰 안에만 있고, 서버에는 확인용 공개키만 저장돼요.</p>
+              <button disabled={busy} onClick={enableBiometric} className="w-full py-3 bg-blue-600 disabled:opacity-50 text-white rounded-2xl font-bold text-sm">지문 사용하기</button>
+              <button disabled={busy} onClick={() => onSuccess?.(pendingNotesRef.current)} className="w-full text-xs font-bold text-slate-500">나중에</button>
+            </div>
           )}
 
           {mode === 'unlock' && locked && step === 'main' && (

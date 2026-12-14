@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@libsql/client": "^0.17.4",
+    "@simplewebauthn/browser": "^10.0.0",
+    "@simplewebauthn/server": "^10.0.1",
     "date-fns": "^3.6.0",
     "firebase": "^10.13.0",
     "firebase-admin": "^13.5.0",
