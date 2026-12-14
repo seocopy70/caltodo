@@ -76,11 +76,15 @@ export default function Home() {
   // NotesView가 알려주며(onSecureSearchModeChange), 모드가 바뀌면 이전 검색어는 비운다.
   const [secureSearchMode, setSecureSearchMode] = useState(false);
   const secureSearchModeRef = useRef(false);
+  // 전체검색창의 "보안메모에서 검색" 바로가기로 들어온 경우, 잠금해제에 성공하는 순간 이 검색어를 보안검색창에 채운다.
+  const pendingSecureQueryRef = useRef('');
+  const [secureSearchRequest, setSecureSearchRequest] = useState<{ nonce: number } | null>(null);
   const handleSecureSearchMode = useCallback((active: boolean) => {
     if (secureSearchModeRef.current === active) return;
     secureSearchModeRef.current = active;
     setSecureSearchMode(active);
-    setSearch(''); setSearchDate(''); setSearchDateEnd(''); setDateSearchOpen(false);
+    setSearch(active ? pendingSecureQueryRef.current : ''); setSearchDate(''); setSearchDateEnd(''); setDateSearchOpen(false);
+    pendingSecureQueryRef.current = '';
   }, []);
   const dateSearchPopoverRef = useRef<HTMLDivElement>(null);
   const [dateSearchPopoverHeight, setDateSearchPopoverHeight] = useState(0);
@@ -383,6 +387,12 @@ export default function Home() {
   // 하위 화면에는 "로그인 상태임"을 뜻하는 최소 객체를 대신 넘겨서 그 사이에 눌러도 정상 저장되게 한다(실제 요청은 api-client가 인증 확인을 기다림).
   const viewUser: any = user ?? { uid: optimisticUid || '' };
 
+  const startSecureSearch = (q: string) => {
+    pendingSecureQueryRef.current = q;
+    setSearch(''); setSearchDate(''); setSearchDateEnd(''); setDateSearchOpen(false);
+    setSecureSearchRequest({ nonce: Date.now() });
+    setView('notes'); setMenuOpen(false); window.scrollTo(0, 0);
+  };
   // 탭을 바꿀 때 이전 탭에서의 스크롤 위치가 남아있으면, 새 탭(특히 캘린더)의 "화면에 맞춰 높이 계산"
   // 로직이 잘못된 위치를 기준으로 계산해버려 레이아웃이 어긋나는 문제가 있었음 — 탭 전환 시 항상 맨 위로.
   const go = (next: typeof view) => { setView(next); setMenuOpen(false); window.scrollTo(0, 0); };
@@ -571,6 +581,7 @@ export default function Home() {
             date={searchDateObj}
             dateEnd={searchDateEndObj || searchDateObj}
             pushDownBy={dateSearchOpen ? dateSearchPopoverHeight + 6 : 0}
+            onSecureSearch={startSecureSearch}
             events={events}
             todos={todos}
             notes={activeNotes}
@@ -609,7 +620,7 @@ export default function Home() {
           헤더(햄버거 버튼·검색·탭바)는 이 배경 범위 밖이라 평소처럼 그대로 눌림 — 탭을 누르면
           go()가 알아서 메뉴도 닫아주므로 "탭은 눌러서 이동" 요구사항도 자연히 충족됨. */}
       {(menuOpen || dateSearchOpen) && <div className="absolute inset-0 z-[35]" onClick={() => { setMenuOpen(false); setDateSearchOpen(false); }} />}
-      {view === 'today' ? <HomeView events={events} todos={todos} notes={todayNotes} todoFolders={todoFolders} noteFolders={noteFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onPatchTodo={patchTodoLocal} onRemoveTodo={removeTodoLocal} onAddTodo={addTodoLocal} onReconcileTodo={reconcileTodoLocal} onPatchNote={patchNoteLocal} onAddNote={addNoteLocal} onReconcileNote={reconcileNoteLocal} onAddEvent={addEventLocal} onPatchEvent={patchEventLocal} onRemoveEvent={removeEventLocal} onReconcileEvent={reconcileEventLocal} onNewNote={() => setIsNewNoteOpen(true)} onEditNote={(n: any, focus?: 'title' | 'content', lineIndex?: number, charOffset?: number) => { setEditingNote(n); setEditingNoteFocus({ focus: focus || 'content', lineIndex, charOffset }); }} /> : view === 'calendar' ? <Calendar key="calendar-view" events={events} user={viewUser} onRefresh={refreshData} onNotify={notify} onAddEvent={addEventLocal} onPatchEvent={patchEventLocal} onRemoveEvent={removeEventLocal} onReconcileEvent={reconcileEventLocal} swipeMode={calSwipeMode} /> : view === 'todo' ? <TodoView todos={todos} folders={todoFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onPatchTodo={patchTodoLocal} onRemoveTodo={removeTodoLocal} onAddTodo={addTodoLocal} onReconcileTodo={reconcileTodoLocal} onSwipeHint={showSwipeModeHint} onAddEvent={addEventLocal} onReconcileEvent={reconcileEventLocal} onRemoveEvent={removeEventLocal} /> : <NotesView secureSearchQuery={secureSearchMode ? search : ''} onSecureSearchModeChange={handleSecureSearchMode} notes={notes} folders={noteFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onNewNote={() => setIsNewNoteOpen(true)} onEditNote={(n: any, focus?: 'title' | 'content', lineIndex?: number, charOffset?: number) => { setEditingNote(n); setEditingNoteFocus({ focus: focus || 'title', lineIndex, charOffset }); }} onPatchNote={patchNoteLocal} onAddNote={addNoteLocal} onReconcileNote={reconcileNoteLocal} onSwipeHint={showSwipeModeHint} />}
+      {view === 'today' ? <HomeView events={events} todos={todos} notes={todayNotes} todoFolders={todoFolders} noteFolders={noteFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onPatchTodo={patchTodoLocal} onRemoveTodo={removeTodoLocal} onAddTodo={addTodoLocal} onReconcileTodo={reconcileTodoLocal} onPatchNote={patchNoteLocal} onAddNote={addNoteLocal} onReconcileNote={reconcileNoteLocal} onAddEvent={addEventLocal} onPatchEvent={patchEventLocal} onRemoveEvent={removeEventLocal} onReconcileEvent={reconcileEventLocal} onNewNote={() => setIsNewNoteOpen(true)} onEditNote={(n: any, focus?: 'title' | 'content', lineIndex?: number, charOffset?: number) => { setEditingNote(n); setEditingNoteFocus({ focus: focus || 'content', lineIndex, charOffset }); }} /> : view === 'calendar' ? <Calendar key="calendar-view" events={events} user={viewUser} onRefresh={refreshData} onNotify={notify} onAddEvent={addEventLocal} onPatchEvent={patchEventLocal} onRemoveEvent={removeEventLocal} onReconcileEvent={reconcileEventLocal} swipeMode={calSwipeMode} /> : view === 'todo' ? <TodoView todos={todos} folders={todoFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onPatchTodo={patchTodoLocal} onRemoveTodo={removeTodoLocal} onAddTodo={addTodoLocal} onReconcileTodo={reconcileTodoLocal} onSwipeHint={showSwipeModeHint} onAddEvent={addEventLocal} onReconcileEvent={reconcileEventLocal} onRemoveEvent={removeEventLocal} /> : <NotesView secureSearchQuery={secureSearchMode ? search : ''} onSecureSearchModeChange={handleSecureSearchMode} secureSearchRequest={secureSearchRequest} onSecureSearchRequestHandled={() => setSecureSearchRequest(null)} onSecureUnlockCancel={() => { pendingSecureQueryRef.current = ''; }} notes={notes} folders={noteFolders} user={viewUser} onNotify={notify} onRefresh={refreshData} onNewNote={() => setIsNewNoteOpen(true)} onEditNote={(n: any, focus?: 'title' | 'content', lineIndex?: number, charOffset?: number) => { setEditingNote(n); setEditingNoteFocus({ focus: focus || 'title', lineIndex, charOffset }); }} onPatchNote={patchNoteLocal} onAddNote={addNoteLocal} onReconcileNote={reconcileNoteLocal} onSwipeHint={showSwipeModeHint} />}
     </main>
     {isImportExportOpen && user && <ImportExportPanel user={user} events={events} todos={todos} notes={activeNotes} folders={noteFolders} todoFolders={todoFolders} onClose={() => closeMenuAnd(() => setIsImportExportOpen(false))} onRefresh={refreshData} onNotify={notify} />}
     {isEmailBackupOpen && user && <EmailBackupPanel user={user} onClose={() => closeMenuAnd(() => setIsEmailBackupOpen(false))} onNotify={notify} />}

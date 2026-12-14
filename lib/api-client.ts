@@ -464,6 +464,7 @@ export const api = {
     unsecure: (id: string, code: string) => request(`/api/note-folders/${id}/secure`, { method: 'DELETE', body: JSON.stringify({ code }) }),
     requestSecureReset: (id: string) => request(`/api/note-folders/${id}/secure/reset`, { method: 'POST' }),
     confirmSecureReset: (id: string, code: string, newLockType: string, newCode: string) => request(`/api/note-folders/${id}/secure/reset`, { method: 'PUT', body: JSON.stringify({ code, newLockType, newCode }) }),
+    biometric: (id: string, body: any) => request(`/api/note-folders/${id}/secure/biometric`, { method: 'POST', body: JSON.stringify(body) }),
   },
   todoFolders: {
     list: () => request('/api/todo-folders'),

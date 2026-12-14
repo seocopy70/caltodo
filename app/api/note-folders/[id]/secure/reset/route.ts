@@ -3,6 +3,7 @@ import { turso } from '../../../../../../lib/turso';
 import { verifyRequestUser, getUserEmail } from '../../../../../../lib/auth-server';
 import { hashCodeServer, generateResetCode } from '../../../../../../lib/serverHash';
 import { sendSecureFolderResetEmail } from '../../../../../../lib/email';
+import { deleteFolderCredentials } from '../../../../../../lib/secureBiometric';
 
 const RESET_CODE_TTL_MS = 15 * 60 * 1000; // 15분
 
@@ -60,5 +61,6 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     sql: 'UPDATE note_folders SET lock_type = ?, lock_hash = ?, failed_attempts = 0, is_locked = 0, reset_code_hash = NULL, reset_code_expires_at = NULL WHERE id = ?',
     args: [newLockType, hashCodeServer(newCode), params.id],
   });
+  await deleteFolderCredentials(params.id).catch(() => {}); // PIN을 새로 정하면 기존 지문 등록은 모두 무효
   return NextResponse.json({ ok: true });
 }
