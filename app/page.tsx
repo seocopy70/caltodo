@@ -20,7 +20,7 @@ import EventModal from '../components/calendar/EventModal';
 import NoteModal from '../components/calendar/NoteModal';
 import VersionModal from '../components/calendar/VersionModal';
 import HelpModal from '../components/calendar/HelpModal';
-import { LogIn, Menu, Search, CalendarSearch } from 'lucide-react';
+import { LogIn, Menu, Search, CalendarSearch, Lock } from 'lucide-react';
 import { ModalBackCloseGuard, isAnyModalOpen } from '../lib/useModalBackClose';
 
 // 앱을 다시 열었을 때 "빈 오늘탭 → 잠시 후 데이터로 채워짐"으로 깜빡이는 대신, 지난번에 불러온
@@ -518,7 +518,21 @@ export default function Home() {
           <div className="font-black tracking-tight mr-1 hidden sm:block">Cal2do</div>
           <nav className="flex items-center gap-0.5 overflow-x-auto flex-1 no-scrollbar">{tabs.map(([key, label]) => <button key={key} onClick={() => go(key)} className={`px-2.5 py-1.5 rounded-lg text-base font-semibold whitespace-nowrap ${view === key ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>{label}</button>)}</nav>
         </div>
-        <div className="relative w-[15.5rem] sm:w-[15.5rem] md:w-[21rem] sm:ml-auto shrink-0">
+        <div className="flex items-center gap-1.5 sm:ml-auto shrink-0">
+        {/* 보안메모 검색 버튼: 어느 탭에서든 보임(보안폴더가 있을 때). 누르면 보안폴더 잠금해제(PIN/지문) 후 보안검색 */}
+        {noteFolders.some((f: any) => f.isSecure) && (
+          <button
+            type="button"
+            aria-label="보안메모 검색"
+            title="보안메모 검색"
+            onClick={() => { if (!secureSearchMode) startSecureSearch(search.trim()); }}
+            className={`relative shrink-0 p-2.5 rounded-lg transition ${secureSearchMode ? 'bg-rose-500/20' : 'bg-rose-500/10 hover:bg-rose-500/20'} text-rose-500`}
+          >
+            <Search className="w-5 h-5" />
+            <Lock className="absolute right-1 bottom-1 w-2.5 h-2.5 fill-current" />
+          </button>
+        )}
+        <div className="relative w-[15.5rem] sm:w-[15.5rem] md:w-[21rem]">
           <div className="relative">
             <Search className="absolute left-2.5 top-3 w-4 h-4 text-slate-400"/>
             {/* 잠금 해제된 보안폴더 안에서는 이 검색창이 보안검색(그 폴더 메모만 대상) — 돋보기 옆에 표시 */}
@@ -581,7 +595,6 @@ export default function Home() {
             date={searchDateObj}
             dateEnd={searchDateEndObj || searchDateObj}
             pushDownBy={dateSearchOpen ? dateSearchPopoverHeight + 6 : 0}
-            onSecureSearch={startSecureSearch}
             events={events}
             todos={todos}
             notes={activeNotes}
@@ -595,6 +608,7 @@ export default function Home() {
           />
         )}
       </div>
+        </div>
     </header>
     {menuOpen && <>
       <ModalBackCloseGuard onClose={() => setMenuOpen(false)} />

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarDays, CheckSquare, FileText, X, Trash2, Lock, ChevronRight } from 'lucide-react';
+import { CalendarDays, CheckSquare, FileText, X, Trash2 } from 'lucide-react';
 import { format, startOfDay } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { api } from '../../lib/api-client';
@@ -68,7 +68,7 @@ function noteMatchInfo(note: any, query: string) {
   return { matchType: 'none' as const, lineIndex: undefined, charOffset: undefined };
 }
 
-export default function GlobalSearch({ query, date, dateEnd, events, todos, notes, folders = [], onClose, onEvent, onTodo, onNote, onRefresh, onNotify, pushDownBy, onSecureSearch }: any) {
+export default function GlobalSearch({ query, date, dateEnd, events, todos, notes, folders = [], onClose, onEvent, onTodo, onNote, onRefresh, onNotify, pushDownBy }: any) {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState<Category>('all');
@@ -255,18 +255,6 @@ export default function GlobalSearch({ query, date, dateEnd, events, todos, note
         <span className="text-xs text-slate-500 dark:text-slate-400">{dateLabel ? `${dateLabel} 전체 기록 ${total}건` : `검색 결과 ${total}건`}</span>
         <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><X className="w-4 h-4" /></button>
       </div>
-      {/* 보안폴더가 있으면, 같은 검색어로 바로 보안메모 검색으로 넘어가는 바로가기(잠금해제 후 그 폴더 메모만 검색) */}
-      {secureFolderId && q && !isDateSearch && onSecureSearch && (
-        <button
-          type="button"
-          onClick={() => onSecureSearch((query || '').trim())}
-          className="w-full flex items-center gap-2 px-3 py-2.5 text-left text-sm font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border-b border-slate-200 dark:border-slate-800"
-        >
-          <Lock className="w-4 h-4 shrink-0" />
-          <span className="flex-1 min-w-0 truncate">보안메모에서 &lsquo;{(query || '').trim()}&rsquo; 검색</span>
-          <ChevronRight className="w-4 h-4 shrink-0" />
-        </button>
-      )}
       <div className="px-3 pt-2 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           {tabs.map(([key, label]) => (
